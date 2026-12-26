@@ -69,7 +69,7 @@ a{color:var(--teal-ink)}
 .satz .teil{grid-column:2/4;font-size:13px;font-weight:600;color:var(--muted)}
 .satz .nr{font-size:17px;font-weight:800;color:var(--ink)}
 .feld{width:100%;min-width:0;height:48px;border:1.5px solid var(--feld);border-radius:10px;background:var(--card);color:var(--ink);font-size:19px;font-weight:700;text-align:center;padding:0 6px;-webkit-appearance:none;appearance:none}
-.feld::placeholder{color:var(--muted);font-weight:500;opacity:1}
+.feld::placeholder{color:var(--muted);font-weight:400;opacity:1}
 .feld.lang{text-align:left;font-size:16px;font-weight:500;padding:0 12px}
 select.feld{padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23708482' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
 textarea.feld.lang{height:auto;min-height:76px;padding:10px 12px;resize:vertical}
@@ -406,17 +406,19 @@ function vUebung(w, id, i) {
   } else {
     const fs = felder(v), n = Math.max(v.n, x ? x.s.length : 0), eins = v.art === 'ohne' ? ' eins' : '';
     h += '<section class="karte"><div class="satz sk' + eins + '"><span class="versteckt">Satz</span>' + '<span></span>'.repeat(1) + fs[0].l.map((t) => '<span>' + t + '</span>').join('') + '<span></span></div>';
+    let blass = false;
     for (let k = 0; k < n; k++) {
       const wv = satzWerte(v, x, hist, k), ok = !!(x && x.s[k] && x.s[k].ok); let z = 0;
       h += '<div class="satz' + eins + '" data-satz="' + k + '">';
       fs.forEach((t, j) => {
         if (t.t) h += '<span></span><span class="teil">' + esc(t.t) + '</span><span></span>';
         h += '<span class="nr">' + (j ? '' : k + 1) + '</span>';
-        t.l.forEach((lab) => { h += '<input class="feld" inputmode="' + (/kg|Gewicht/.test(lab) ? 'decimal' : 'numeric') + '" autocomplete="off" data-f="' + z + '" aria-label="Satz ' + (k + 1) + (t.t ? ', ' + esc(t.t) : '') + ', ' + lab + '" value="' + esc(wv[z]) + '" placeholder="–">'; z++; });
+        t.l.forEach((lab) => { h += '<input class="feld" inputmode="' + (/kg|Gewicht/.test(lab) ? 'decimal' : 'numeric') + '" autocomplete="off" data-f="' + z + '" aria-label="Satz ' + (k + 1) + (t.t ? ', ' + esc(t.t) : '') + ', ' + lab + '" value="' + esc(wv[z]) + '" placeholder="' + (l && l.s[k] && l.s[k].v[z] ? esc(String(l.s[k].v[z]).replace('.', ',')) : '–') + '">'; if (!wv[z] && l && l.s[k] && l.s[k].v[z]) blass = true; z++; });
         h += j === fs.length - 1 ? '<button class="haken" data-a="satz" aria-pressed="' + ok + '" aria-label="Satz ' + (k + 1) + ' erledigt">' + svg(I.haken, 24) + '</button>' : '<span></span>';
       });
       h += '</div>';
     }
+    if (blass) h += '<p class="mini">Blasse Zahlen: letztes Mal</p>';
     const g0 = zahl(satzWerte(v, x, hist, 0)[0]), beg = !!(x && x.s.some((q) => q && q.ok));
     if (!beg && v.art === 'kraft') h = h.replace('<!--auf-->', '<div class="ton auf" id="auf"' + (aufwaermen(v, g0) ? '' : ' hidden') + '>' + aufwaermen(v, g0) + '</div>');
     if (frage && frage.k === w + '|' + id + '|' + i) h += '<div class="warn frage" role="alert"><b>' + esc(frage.t) + '</b><div class="satzknopf">' + (frage.neu ? '<button class="btn eng" data-a="fneu">' + frage.neu + ' kg nehmen</button>' : '') + '<button class="btn zwei eng" data-a="fja">Stimmt so</button><button class="leise" data-a="fnein">Ändern</button></div></div>';

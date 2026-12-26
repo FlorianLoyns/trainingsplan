@@ -1,5 +1,5 @@
 const PREFIX = 'trainingsplan-';
-const CACHE_NAME = PREFIX + 'v3';
+const CACHE_NAME = PREFIX + 'v5';
 const ASSETS = ['./', './index.html', './inter.woff2', './manifest.json', './icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 
 self.addEventListener('install', (event) => {
