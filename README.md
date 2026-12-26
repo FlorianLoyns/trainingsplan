@@ -5,7 +5,8 @@ Trainingsplan fürs Studio als kleine Web-App fürs Handy: zeigt die Einheit des
 - **Heute:** Einheit des Tages mit allen Übungen, Vorgaben und Pausenuhr
 - **Plan:** 156 Wochen in 12 Blöcken, Regeln und kurze Begründungen mit Quellen
 - **Verlauf:** Gewichte und Wiederholungen je Übung
-- **Messen:** Gewicht, Taille, Ruhepuls, Blutdruck
+- **Messen:** Gewicht jede Woche, Taille, Ruhepuls und Blutdruck jeden Monat
+- **Geführte Uhr:** Wandsitzen und 4×4-Intervall
 
 Der Plan ist auf eine Person zugeschnitten und keine allgemeine Trainingsempfehlung.
 

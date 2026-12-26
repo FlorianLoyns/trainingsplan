@@ -78,6 +78,15 @@ textarea.feld.lang{height:auto;min-height:76px;padding:10px 12px;resize:vertical
 .zeile .haken{flex:none}
 .feldzeile{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .feldzeile label,.fl{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--ink)}
+.auf b,.auf span{display:block}.auf[hidden]{display:none}.frage{display:flex;flex-direction:column;gap:10px}.frage .leise{color:inherit}
+.gross{font-size:26px;font-weight:800;color:var(--ink);line-height:1.2;letter-spacing:-.3px}
+.linieb{display:block;width:100%;height:120px;color:var(--teal-ink);overflow:visible}
+.enden{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}.enden b{display:block;font-size:16px}
+.uhrfeld{border-radius:14px;padding:26px 16px 28px;text-align:center;background:var(--card);border:1px solid var(--border);display:flex;flex-direction:column;gap:6px}.uhrfeld h1{font-size:32px;font-weight:800;line-height:1.15}.uhrfeld .durch{font-size:15px;font-weight:600}
+.uhrfeld.hart{background:var(--teal);border-color:var(--teal);color:#fff}.uhrfeld.hart h1,.uhrfeld.hart .riesig{color:#fff}
+.riesig{font-size:min(28vw,128px);font-weight:800;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.fuss>.zweier{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}.zweier .leise{grid-column:1/-1;justify-self:center}
+.tonz input{width:28px;height:28px;accent-color:var(--teal);flex:none;margin:0}
 .satzknopf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.satzknopf .leise{align-self:auto}
 .leise{border:0;background:none;color:var(--teal-ink);font-size:15px;font-weight:700;min-height:44px;padding:0 6px;align-self:flex-start}
 .fuss{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--border);padding:8px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
@@ -266,6 +275,24 @@ function saetzeText(v, e) {
 }
 const ausText = (a) => [a[0], a[1] && 'Puls ' + a[1], a[2] && 'Watt/Stufe ' + a[2]].filter(Boolean).join(' · ') || 'erledigt';
 
+/* Zwei Aufwärmsätze nach Plan: 50 % × 8 und 75 % × 4 des Arbeitsgewichts */
+function aufwaermen(v, g) {
+  const hantel = v.kg === 'kg je Hantel';
+  if (v.art !== 'kraft' || !v.regel || v.gegen || v.kg === 'Zusatz in kg' || g == null || g < (hantel ? 8 : 20)) return '';
+  const st = hantel ? 1 : 2.5, min = /Langhantel/.test(v.name) ? 20 : 0, f = (p) => kg(Math.max(min, Math.round(g * p / st) * st));
+  return '<b>Aufwärmen: ' + f(.5) + ' kg × 8, dann ' + f(.75) + ' kg × 4</b><span class="mini">Nur, wenn der Muskel heute noch nicht dran war.</span>';
+}
+/* Passt die Zahl zu dem, was sonst bewegt wird? */
+function zweifel(v, i, wert, bezug) {
+  const n = zahl(wert); if (n == null) return null;
+  if (i % 2) return v.einheit === 'Wdh' && n > 30 && n > 2 * v.hi ? { t: wert + ' Wiederholungen – stimmt das?' } : null;
+  const viel = bezug != null ? n > bezug * 1.5 && n - bezug > 10 : n > 250, wenig = bezug != null && n < bezug * .5 && bezug - n > 10;
+  if (!viel && !wenig) return null;
+  const c = [n / 10, n * 10].find((x) => bezug != null ? x >= bezug * .7 && x <= bezug * 1.4 : viel && x === n / 10);
+  return { t: String(wert).replace('.', ',') + '\u00a0kg – stimmt das?' + (bezug != null ? ' Zuletzt waren es ' + kg(bezug) + '\u00a0kg.' : ''), neu: c != null ? kg(c) : null };
+}
+let frage = null;
+
 /* ---------- Kleinkram ---------- */
 const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const svg = (d, g) => '<svg aria-hidden="true" width="' + (g || 22) + '" height="' + (g || 22) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
@@ -305,7 +332,7 @@ function vHeute() {
       if (haupt.art === 'kraft') {
         if (b.n === 1) { const k = w - b.w0 + 1; h += '<p class="ton"><b>' + (k <= 2 ? 'Woche 1–2: 2 Sätze, RIR 3–4' : k <= 4 ? 'Woche 3–4: 3 Sätze, RIR 2–3' : 'Ab Woche 5: 3 Sätze, RIR 2') + '</b></p>'; }
         const n = haupt.ue.findIndex((u) => !ueFertig(w, haupt.id, u[0], vorgabe(u, w)));
-        h += '<p class="mini">Aufwärmen: 5 min Rad · 1. Übung je Muskel: 50 %&nbsp;×&nbsp;8, 75 %&nbsp;×&nbsp;4</p><a class="btn' + (f ? ' zwei' : '') + '" href="#' + (f || n < 0 ? 'e/' + w + '/' + haupt.id : 'u/' + w + '/' + haupt.id + '/' + n) + '">' + (f ? 'Einträge ansehen' : angefangen(w, haupt.id) ? 'Weitermachen' : 'Training starten') + '</a>';
+        h += '<p class="mini">Aufwärmen: 5 min Rad · 1. Übung je Muskel: 50&nbsp;%&nbsp;×&nbsp;8, 75&nbsp;%&nbsp;×&nbsp;4</p><a class="btn' + (f ? ' zwei' : '') + '" href="#' + (f || n < 0 ? 'e/' + w + '/' + haupt.id : 'u/' + w + '/' + haupt.id + '/' + n) + '">' + (f ? 'Einträge ansehen' : angefangen(w, haupt.id) ? 'Weitermachen' : 'Training starten') + '</a>';
       } else h += '<a class="btn' + (f ? ' zwei' : '') + '" href="#e/' + w + '/' + haupt.id + '">' + (f ? 'Eintrag ansehen' : 'Eintragen') + '</a>';
       h += '</section>';
       if (haupt.art === 'kraft') h += '<section class="karte liste" aria-label="Übungen">' + ueListe(w, haupt) + '</section>';
@@ -315,6 +342,7 @@ function vHeute() {
       const n = alle.find((e) => e.tag > d) || null;
       h += '<section class="karte"><h2>Heute ist frei</h2><p>' + (n ? 'Als Nächstes: ' + esc(n.name) + ' am ' + TAGN[n.tag] + '.' : 'Am Montag geht es weiter.') + '</p></section>';
     }
+    if (montag(t) && !S.mess.some((m) => m.d === iso(t) && m.g)) h += '<section class="karte liste"><a class="zeile" href="#messen"><span>Heute wiegen<small>nüchtern' + (grosserTag(t) ? ' · dazu Taille, Ruhepuls, Blutdruck' : '') + '</small></span><span class="rechts">' + svg(I.vor, 18) + '</span></a></section>';
     if (alle.length) h += '<h2 class="h3">Diese Woche</h2><section class="karte liste">' + alle.map((e) => einheitZeile(w, e, true)).join('') + '</section>';
   }
   return '<div class="wrap">' + h + '</div>' + tabs('heute');
@@ -327,7 +355,7 @@ function vEinheit(w, id) {
   const e = einheit(w, id); if (!e) return vHeute();
   const x = eintrag(w, id) || { ue: {} }, b = blockVon(w), f = fertig(w, id);
   let h = zurueck(rueck, rueck === 'heute' ? 'Heute' : 'Plan', TAGN[e.tag] + ', ' + kurz(tagIn(w, e.tag))) + '<h1 class="titel">' + esc(e.name) + '</h1>' + wochenHinweis(w);
-  if (e.art === 'kraft') h += '<p class="klein">Aufwärmen: 5 min Rad · 1. Übung je Muskel: 50 %&nbsp;×&nbsp;8, 75 %&nbsp;×&nbsp;4</p><section class="karte liste">' + ueListe(w, e) + '</section>';
+  if (e.art === 'kraft') h += '<p class="klein">Aufwärmen: 5 min Rad · 1. Übung je Muskel: 50&nbsp;%&nbsp;×&nbsp;8, 75&nbsp;%&nbsp;×&nbsp;4</p><section class="karte liste">' + ueListe(w, e) + '</section>';
   if (e.art === 'ausdauer') {
     h += '<section class="karte"><p>' + esc(e.unter) + '</p>' + (e.tipp ? '<p class="mini">' + esc(e.tipp) + '</p>' : '');
     if (/4×4/.test(e.name)) h += '<p class="linie">10 min aufwärmen (Puls ca. 105–120). Dann 4 × 4 min hart, Puls 146–158 (nur kurze Worte möglich), dazwischen je 3 min locker. ' + (/Zone 2/.test(e.name) ? 'Danach Zone 2 anhängen. ' : '') + '5 min ausrollen. Immer dasselbe Gerät.</p><p class="mini">Erreicht der Puls im 4. Intervall die 146 nicht mehr: nächstes Mal +10 Watt oder +1 Stufe.</p>';
@@ -335,8 +363,11 @@ function vEinheit(w, id) {
     h += '</section>' + (e.geh ? '' : ausFelder(x.a || ['', '', ''], /4×4/.test(e.name), letzteAus(w, e)));
   }
   if (e.art === 'wand') h += '<section class="karte"><p><b>4 × 2 min</b>, dazwischen 2 min Pause</p><p>Anstrengung von 0 bis 10 steigern: 4 → 6 → 7 → 8–9. Tiefer sitzen ist schwerer.</p><p class="mini">Normal weiteratmen, nicht pressen. Abbrechen bei Kopfschmerz, Schwindel oder Brustdruck.</p></section>';
-  h += '<label class="fl">Notiz<textarea class="feld lang" data-notiz placeholder="zum Beispiel Sitzeinstellung">' + esc(x.n) + '</textarea></label>' + (e.art === 'wand' ? '' : STOP);
-  h += '<button class="btn' + (f ? ' zwei' : '') + '" data-a="fertig">' + (f ? 'Doch noch nicht erledigt' : e.art === 'kraft' ? 'Training abschließen' : 'Als erledigt eintragen') + '</button>';
+  const mitUhr = phasen(e).length > 0;
+  if (mitUhr) h += '<a class="btn' + (f ? ' zwei' : '') + '" href="#t/' + w + '/' + id + '">' + (U && U.k === w + '|' + id ? 'Zur laufenden Uhr' : 'Geführte Uhr öffnen') + '</a>';
+  h += '<label class="fl">Notiz<textarea class="feld lang" data-notiz placeholder="zum Beispiel: Wie lief es?">' + esc(x.n) + '</textarea></label>' + (e.art === 'wand' ? '' : STOP);
+  if (f && e.art === 'kraft' && angefangen(w, id)) h += '<a class="btn" href="#a/' + w + '/' + id + '">Auswertung ansehen</a>';
+  h += '<button class="btn' + (f || mitUhr ? ' zwei' : '') + '" data-a="fertig">' + (f ? 'Doch noch nicht erledigt' : e.art === 'kraft' ? 'Training abschließen' : 'Als erledigt eintragen') + '</button>';
   return '<div class="wrap voll" style="padding-bottom:calc(40px + env(safe-area-inset-bottom))">' + h + '</div>';
 }
 function letzteAus(w, e) {
@@ -368,6 +399,7 @@ function vUebung(w, id, i) {
   if (v.rir || v.pause) h += '<div class="chips">' + (v.rir ? '<span class="chip">RIR ' + v.rir + '</span>' : '') + (v.pause ? '<span class="chip">Pause ' + v.pause + '</span>' : '') + '</div>';
   h += '<p>' + esc(v.tipp) + '</p><p class="mini linie">' + (l ? 'Letztes Mal (' + kurz(Date.parse(l.d)) + '): ' + esc(saetzeText(v, l)) : 'Noch kein Eintrag' + (v.start ? ' · Start laut Plan: ' + esc(v.start) : '')) + '</p></section>';
   if (r) h += '<section class="ton"><p><b>' + r.k + '</b></p><p class="klein">' + r.t + '</p></section>';
+  h += '<!--auf-->';
   if (v.art === 'ausdauer') {
     const a = x && x.s[0] ? x.s[0].v : ['', '', ''], ok = !!(x && x.s[0] && x.s[0].ok);
     h += ausFelder(a, false, null) + '<button class="btn' + (ok ? ' zwei' : '') + '" data-a="ausok">' + (ok ? 'Doch noch nicht erledigt' : 'Erledigt') + '</button>';
@@ -385,12 +417,38 @@ function vUebung(w, id, i) {
       });
       h += '</div>';
     }
+    const g0 = zahl(satzWerte(v, x, hist, 0)[0]), beg = !!(x && x.s.some((q) => q && q.ok));
+    if (!beg && v.art === 'kraft') h = h.replace('<!--auf-->', '<div class="ton auf" id="auf"' + (aufwaermen(v, g0) ? '' : ' hidden') + '>' + aufwaermen(v, g0) + '</div>');
+    if (frage && frage.k === w + '|' + id + '|' + i) h += '<div class="warn frage" role="alert"><b>' + esc(frage.t) + '</b><div class="satzknopf">' + (frage.neu ? '<button class="btn eng" data-a="fneu">' + frage.neu + ' kg nehmen</button>' : '') + '<button class="btn zwei eng" data-a="fja">Stimmt so</button><button class="leise" data-a="fnein">Ändern</button></div></div>';
     h += '<div class="satzknopf"><button class="btn zwei eng" data-a="mehrsatz">+ Noch ein Satz</button>' + (n > v.n && !(x && x.s[n - 1] && x.s[n - 1].ok) ? '<button class="leise" data-a="wenigersatz">Letzten entfernen</button>' : '') + '</div>' + (v.max > v.n ? '<p class="mini">Geplant sind ' + v.n + '–' + v.max + ' Sätze.</p>' : n > v.n && v.regel ? '<p class="mini">Für das Steigern zählen nur die ' + v.n + ' geplanten Sätze.</p>' : '') + '</section>';
     if (v.regel) h += '<p class="mini">Ein Satz endet bei ' + v.hi + ' Wiederholungen oder wenn nur noch ' + v.rir + ' übrig wären. RIR heißt Wiederholungen in Reserve.</p>';
   }
   const letzte = i === e.ue.length - 1;
   h += '<footer class="fuss"><div><div class="pause" id="pause" hidden><div><p class="lab" id="ptext">Pause</p><p class="uhr" id="puhr">0:00</p></div><button class="btn zwei eng" data-a="pauseaus">Überspringen</button></div><a class="btn" href="#' + (letzte ? 'e/' + w + '/' + id : 'u/' + w + '/' + id + '/' + (i + 1)) + '">' + (letzte ? 'Zur Übersicht' : 'Weiter: ' + esc(e.ue[i + 1][0])) + '</a></div></footer>';
   return '<div class="wrap voll">' + h + '</div>';
+}
+function vergleich(w, e, u) {
+  const v = vorgabe(u, w), x = (eintrag(w, e.id) || { ue: {} }).ue[v.name], s = x ? x.s.filter((q) => q && q.ok) : [];
+  if (!s.length) return { v, offen: true };
+  const jetzt = { s: s.slice(0, v.n) }, h = verlauf(v.name, w, e.tag), l = h[h.length - 1], o = { v, voll: { s }, n: s.length };
+  if (v.art === 'ausdauer') return Object.assign(o, { k: 'erledigt' });
+  if (!l) return Object.assign(o, { k: 'erstes Mal' });
+  if (v.art !== 'kraft') return Object.assign(o, { k: 'erledigt' });
+  const alt = { s: l.s.slice(0, l.z.n || l.s.length) }, a = hoechst(alt), b = hoechst(jetzt);
+  if (a != null && b != null && a !== b) return Object.assign(o, { k: (b > a ? '+' : '−') + kg(Math.abs(b - a)) + ' kg' + (v.gegen ? ' Hilfe' : ''), besser: v.gegen ? b < a : b > a });
+  const m = jetzt.s.length - alt.s.length;
+  if (m) return Object.assign(o, m > 0 ? { k: '+' + m + (m === 1 ? ' Satz' : ' Sätze'), besser: true } : { k: 'erledigt' });
+  const d = summe(jetzt) - summe(alt);
+  return Object.assign(o, d ? { k: (d > 0 ? '+' : '−') + Math.abs(d) + (v.einheit === 'Meter' ? ' m' : ' Wdh'), besser: d > 0 } : { k: 'gleich' });
+}
+function vAbschluss(w, id) {
+  const e = einheit(w, id); if (!e || e.art !== 'kraft') return vHeute();
+  const l = e.ue.map((u) => vergleich(w, e, u)), da = l.filter((x) => !x.offen), besser = da.filter((x) => x.besser).length, saetze = da.reduce((a, x) => a + (x.v.art === 'ausdauer' ? 0 : x.n), 0);
+  const hoch = da.filter((x) => { const r = rat(x.v, verlauf(x.v.name, w, e.tag + 1)); return r && r.art === 'hoch' && (x.r = r); });
+  let h = zurueck('e/' + w + '/' + id, 'Einträge', kurz(Date.parse((eintrag(w, id) || { d: iso(tagIn(w, e.tag)) }).d))) + '<section class="karte"><div><p class="lab">' + esc(e.name) + '</p><h1 class="gross">' + (besser ? besser + (besser === 1 ? ' Übung' : ' Übungen') + ' besser als beim letzten Mal' : da.length === e.ue.length ? 'Alles geschafft' : 'Training eingetragen') + '</h1></div><p>' + da.length + ' von ' + e.ue.length + ' Übungen · ' + saetze + (saetze === 1 ? ' Satz' : ' Sätze') + '</p></section>';
+  if (hoch.length) h += '<section class="ton"><p><b>Nächstes Mal steigern</b></p>' + hoch.map((x) => '<p class="klein">' + esc(x.v.name) + ': ' + kg(x.r.kg) + ' kg' + (x.v.gegen ? ' Gegengewicht' : '') + '</p>').join('') + '</section>';
+  h += '<section class="karte liste">' + l.map((x) => '<div class="zeile"><span>' + esc(x.v.name) + '<small>' + (x.offen ? 'nicht eingetragen' : esc(saetzeText(x.v, x.voll))) + '</small></span><span class="rechts">' + (x.offen ? '' : x.besser ? '<span class="marke">' + x.k + '</span>' : x.k) + '</span></div>').join('') + '</section><a class="btn" href="#' + rueck + '">Fertig</a>';
+  return '<div class="wrap voll" style="padding-bottom:calc(40px + env(safe-area-inset-bottom))">' + h + '</div>';
 }
 let planW = null;
 function vPlan() {
@@ -444,14 +502,25 @@ function vUebVerlauf(n) {
   h += '<section class="karte liste"><table><thead><tr><th>Woche</th><th>Sätze</th><th></th></tr></thead><tbody>' + z + '</tbody></table></section>';
   return '<div class="wrap voll" style="padding-bottom:40px">' + h + '</div>';
 }
-function naechsteMessung() {
-  const n = new Date(heuteUTC()); let j = n.getUTCFullYear(), m = n.getUTCMonth();
-  for (;;) { let t = Date.UTC(j, m, 1); while (new Date(t).getUTCDay() !== 1) t += TAG; if (t >= heuteUTC()) return t; if (++m > 11) { m = 0; j++; } }
+const montag = (t) => new Date(t).getUTCDay() === 1, grosserTag = (t) => montag(t) && new Date(t).getUTCDate() <= 7;
+function naechsterMontag() { let t = heuteUTC(); while (!montag(t) || S.mess.some((m) => m.d === iso(t) && m.g)) t += TAG; return t; }
+function naechsterGrosser() { let t = heuteUTC(); while (!grosserTag(t) || S.mess.some((m) => m.d === iso(t) && m.t)) t += TAG; return t; }
+const gewichte = () => S.mess.filter((m) => zahl(m.g) != null).sort((a, b) => a.d.localeCompare(b.d)).map((m) => ({ t: Date.parse(m.d), g: zahl(m.g) }));
+function gewichtKarte() {
+  const l = gewichte(); if (l.length < 2) return '';
+  const a = l[0], z = l[l.length - 1], v = l.slice().reverse().find((m) => z.t - m.t >= 5 * TAG), min = Math.min(...l.map((m) => m.g)), max = Math.max(...l.map((m) => m.g)), sp = Math.max(max - min, 2);
+  const x = (m) => (4 + 312 * (m.t - a.t) / (z.t - a.t)).toFixed(1), y = (m) => (8 + 104 * (max - m.g + (sp - (max - min)) / 2) / sp).toFixed(1);
+  const d = z.g - a.g, pro = v ? (v.g - z.g) / v.g * 100 / ((z.t - v.t) / TAG / 7) : 0;
+  let h = '<section class="karte"><div><p class="lab">Gewicht</p><p class="gross">' + kg(z.g) + ' kg</p><p class="klein">' + (d ? (d > 0 ? '+' : '−') + kg(Math.abs(d)) + ' kg' : 'unverändert') + ' seit ' + mitJahr(a.t) + '</p></div><svg class="linieb" viewBox="0 0 320 120" preserveAspectRatio="none" role="img" aria-label="Gewichtsverlauf von ' + kg(a.g) + ' auf ' + kg(z.g) + ' kg"><polyline points="' + l.map((m) => x(m) + ',' + y(m)).join(' ') + '" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg><div class="enden"><span><b>' + kg(a.g) + ' kg</b>' + kurz(a.t) + '</span><span style="text-align:right"><b>' + kg(z.g) + ' kg</b>' + kurz(z.t) + '</span></div>';
+  if (pro > 1) h += '<p class="warn"><b>Mehr als 1 % pro Woche verloren.</b> Laut Plan: mehr essen, vor allem Eiweiß, und ärztlich besprechen.</p>';
+  return h + '</section>';
 }
+let messFrage = '';
 const MF = [['g', 'Gewicht in kg', 'decimal'], ['t', 'Taille in cm', 'decimal'], ['p', 'Ruhepuls', 'numeric'], ['b', 'Blutdruck', 'text']];
 function vMessen() {
   const l = S.mess.slice().sort((a, b) => b.d.localeCompare(a.d));
-  let h = kopf('', 'Messen', 'Nächster Termin: Montag, ' + mitJahr(naechsteMessung())) + '<section class="karte"><p class="mini">Nüchtern, nach dem Toilettengang, gleiche Waage. Taille in Nabelhöhe, ausgeatmet. Ruhepuls und Blutdruck im Sitzen nach 5 min Ruhe.</p><label class="fl">Datum<input class="feld lang" type="date" id="md" value="' + iso(heuteUTC()) + '"></label><div class="feldzeile">' + MF.map(([k, t, m]) => '<label>' + t + '<input class="feld" id="m' + k + '" inputmode="' + m + '" autocomplete="off"' + (k === 'b' ? ' placeholder="130/80"' : '') + '></label>').join('') + '</div><button class="btn" data-a="messen">Eintragen</button></section>';
+  let h = kopf('', 'Messen', 'Nächstes Wiegen: Montag, ' + mitJahr(naechsterMontag())) + gewichtKarte() + '<section class="karte"><p><b>Jeden Montag:</b> Gewicht<br><b>Am ersten Montag im Monat:</b> auch Taille, Ruhepuls und Blutdruck, das nächste Mal am ' + mitJahr(naechsterGrosser()) + '</p><p class="mini">Nüchtern, nach dem Toilettengang, gleiche Waage. Taille in Nabelhöhe, ausgeatmet. Ruhepuls und Blutdruck im Sitzen nach 5 min Ruhe.</p><label class="fl">Datum<input class="feld lang" type="date" id="md" value="' + iso(heuteUTC()) + '"></label><div class="feldzeile">' + MF.map(([k, t, m]) => '<label>' + t + '<input class="feld" id="m' + k + '" inputmode="' + m + '" autocomplete="off"' + (k === 'b' ? ' placeholder="130/80"' : '') + '></label>').join('') + '</div><p class="warn" id="mf" role="alert" hidden></p><button class="btn" data-a="messen">Eintragen</button></section>';
+  messFrage = '';
   if (l.length) h += '<section class="karte liste">' + l.map((x) => '<div class="zeile"><span>' + mitJahr(Date.parse(x.d)) + '<small>' + [x.g && esc(x.g) + ' kg', x.t && 'Taille ' + esc(x.t) + ' cm', x.p && 'Puls ' + esc(x.p), x.b && 'Blutdruck ' + esc(x.b)].filter(Boolean).join(' · ') + '</small></span><button class="ib" data-a="messweg" data-d="' + esc(x.d) + '" aria-label="Messung vom ' + mitJahr(Date.parse(x.d)) + ' löschen">' + svg(I.weg, 20) + '</button></div>').join('') + '</section>';
   return '<div class="wrap">' + h + '</div>' + tabs('messen');
 }
@@ -479,9 +548,54 @@ async function wachBleiben(an) {
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  wachBleiben(location.hash.startsWith('#u/')); pauseZeigen();
+  wachBleiben(/^#[ut]\//.test(location.hash)); pauseZeigen();
   if (iso(heuteUTC()) !== gezeichnet && /^#?(heute)?$/.test(location.hash)) zeichnen();
 });
+
+/* ---------- Geführte Uhr ---------- */
+function phasen(e) {
+  const M = 60, p = [];
+  if (e.art === 'wand') {
+    p.push({ n: 'In Position gehen', s: 10, t: 'Rücken an die Wand, Knie beugen' });
+    ['4', '6', '7', '8–9'].forEach((a, i) => { p.push({ n: 'Sitzen', s: 2 * M, d: i + 1, hart: 1, t: 'Anstrengung ' + a + ' von 10. Normal weiteratmen.' }); if (i < 3) p.push({ n: 'Pause', s: 2 * M, d: i + 1, t: 'Aufstehen, locker bewegen' }); });
+  } else if (/4×4/.test(e.name)) {
+    p.push({ n: 'Aufwärmen', s: 10 * M, t: 'Puls ca. 105–120' });
+    for (let i = 1; i <= 4; i++) { p.push({ n: 'Hart', s: 4 * M, d: i, hart: 1, t: 'Puls 146–158, nur kurze Worte möglich' }); if (i < 4) p.push({ n: 'Locker', s: 3 * M, d: i, t: 'Weiterbewegen, Puls sinken lassen' }); }
+    const z = e.name.match(/\+ (\d+) min Zone 2/); if (z) p.push({ n: 'Zone 2', s: z[1] * M, t: 'Puls 125–137' });
+    p.push({ n: 'Ausrollen', s: 5 * M, t: 'Ganz locker werden' });
+  }
+  return p;
+}
+const UK = KEY + '.uhr'; let U = null, ton = null;
+try { U = JSON.parse(localStorage.getItem(UK)); } catch (e) {}
+function uhrMerken() { try { U ? localStorage.setItem(UK, JSON.stringify(U)) : localStorage.removeItem(UK); } catch (e) {} }
+function uhrStand(p) { // rechnet nach der Uhrzeit, läuft also auch bei gesperrtem Bildschirm richtig weiter
+  if (U.halt == null) while (U.i < p.length && Date.now() >= U.e) { U.i++; if (U.i < p.length) U.e += p[U.i].s * 1000; }
+  return U.i >= p.length ? 0 : Math.max(0, Math.ceil((U.halt != null ? U.halt : U.e - Date.now()) / 1000));
+}
+const mmss = (n) => Math.floor(n / 60) + ':' + zwei(n % 60);
+function vUhr(w, id) {
+  const e = einheit(w, id), p = e ? phasen(e) : []; if (!p.length) return vHeute();
+  const k = w + '|' + id, ges = p.reduce((a, q) => a + q.s, 0), oben = zurueck('e/' + w + '/' + id, e.art === 'wand' ? 'Wandsitzen' : '4×4-Intervall', 'insgesamt ' + Math.round(ges / 60) + ' min');
+  const tonK = '<label class="zeile tonz"><span>Ton beim Wechsel<small>nur, wenn das Handy nicht stumm ist</small></span><input type="checkbox" id="ton"' + (S.opt.ton ? ' checked' : '') + '></label>';
+  if (!U || U.k !== k) return '<div class="wrap voll">' + oben + '<h1 class="titel">Geführte Uhr</h1><section class="karte liste">' + p.map((q) => '<div class="zeile"><span>' + q.n + (q.d && q.hart ? ' ' + q.d : '') + '<small>' + q.t + '</small></span><span class="rechts">' + mmss(q.s) + '</span></div>').join('') + '</section><section class="karte liste">' + tonK + '</section><footer class="fuss"><div><button class="btn" data-a="ustart">Uhr starten</button></div></footer></div>';
+  const rest = uhrStand(p), q = p[U.i];
+  if (!q) return '<div class="wrap voll">' + oben + '<section class="uhrfeld"><h1>Geschafft</h1><p>' + (e.art === 'wand' ? 'Alle vier Durchgänge sind durch.' : 'Trag jetzt noch Gerät, Puls und Watt ein.') + '</p></section><footer class="fuss"><div>' + (e.art === 'wand' && !fertig(w, id) ? '<button class="btn" data-a="fertig">Als erledigt eintragen</button>' : '<a class="btn" data-a="uende" href="#e/' + w + '/' + id + '">' + (e.art === 'wand' ? 'Fertig' : 'Puls und Watt eintragen') + '</a>') + '</div></footer></div>';
+  const nx = p[U.i + 1], bald = p.slice(U.i + 1).reduce((a, x) => a + x.s, 0);
+  return '<div class="wrap voll">' + oben + '<section class="uhrfeld' + (q.hart ? ' hart' : '') + '"><p class="durch">' + (q.d ? (q.hart ? 'Durchgang ' + q.d + ' von 4' : 'nach Durchgang ' + q.d + ' von 4') : '&nbsp;') + '</p><h1>' + q.n + '</h1><p class="riesig" id="uz" role="timer">' + mmss(rest) + '</p><p>' + q.t + '</p></section><p class="klein" style="text-align:center">' + (nx ? 'Danach: ' + nx.n + ', ' + mmss(nx.s) : 'Letzter Abschnitt') + ' · noch <span id="ur" data-b="' + bald + '">' + Math.ceil((rest + bald) / 60) + '</span> min</p><section class="karte liste">' + tonK + '</section><footer class="fuss"><div class="zweier"><button class="btn" data-a="uhalt">' + (U.halt != null ? 'Weiter' : 'Anhalten') + '</button><button class="btn zwei" data-a="uvor">Nächster Abschnitt</button><button class="leise" data-a="uweg">Uhr beenden</button></div></footer></div>';
+}
+function piep(n) {
+  if (!S.opt.ton || !ton) return;
+  try { for (let i = 0; i < n; i++) { const o = ton.createOscillator(), g = ton.createGain(), t = ton.currentTime + i * .25; o.frequency.value = 880; g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(g).connect(ton.destination); o.start(t); o.stop(t + .2); } } catch (e) {}
+}
+function tonBereit() { try { if (S.opt.ton) { ton = ton || new (window.AudioContext || window.webkitAudioContext)(); ton.resume(); } } catch (e) {} }
+setInterval(() => {
+  const [a, w, id] = weg(); if (a !== 't' || !U || U.k !== w + '|' + id || U.halt != null) return;
+  const e = einheit(+w, id), p = phasen(e), i = U.i; if (i >= p.length) return;
+  const rest = uhrStand(p);
+  if (U.i !== i) { uhrMerken(); piep(U.i >= p.length ? 3 : p[U.i].hart ? 2 : 1); zeichnen(true); return; }
+  const z = document.getElementById('uz'), r = document.getElementById('ur'); if (z) z.textContent = mmss(rest); if (r) r.textContent = Math.ceil((rest + +r.dataset.b) / 60);
+}, 250);
 
 /* ---------- Ablauf ---------- */
 let rueck = 'heute', gezeichnet = '';
@@ -490,8 +604,8 @@ function zeichnen(halten) {
   const [a, b, c, d] = weg(), y = scrollY; gezeichnet = iso(heuteUTC());
   if (a === 'heute' || a === 'plan') rueck = a;
   if (a === 'plan' && !halten && vorher !== 'e') planW = null;
-  app.innerHTML = a === 'e' ? vEinheit(+b, c) : a === 'u' ? vUebung(+b, c, +d) : a === 'plan' ? vPlan() : a === 'verlauf' ? vVerlauf() : a === 'v' ? vUebVerlauf(decodeURIComponent(b)) : a === 'messen' ? vMessen() : a === 'mehr' ? vMehr() : vHeute();
-  vorher = a; pauseZeigen(); wachBleiben(a === 'u'); scrollTo(0, halten ? y : 0);
+  app.innerHTML = a === 'e' ? vEinheit(+b, c) : a === 't' ? vUhr(+b, c) : a === 'a' ? vAbschluss(+b, c) : a === 'u' ? vUebung(+b, c, +d) : a === 'plan' ? vPlan() : a === 'verlauf' ? vVerlauf() : a === 'v' ? vUebVerlauf(decodeURIComponent(b)) : a === 'messen' ? vMessen() : a === 'mehr' ? vMehr() : vHeute();
+  vorher = a; pauseZeigen(); wachBleiben(a === 'u' || a === 't'); scrollTo(0, halten ? y : 0);
 }
 let vorher = '';
 addEventListener('hashchange', () => zeichnen());
@@ -502,7 +616,7 @@ function ueObjekt() {
 }
 function satzLesen(zeile) { return [...zeile.querySelectorAll('[data-f]')].map((f) => f.value.trim()); }
 function alleSaetzeLesen(o) { // vorbelegte Zeilen festhalten, damit beim Neuzeichnen nichts springt
-  document.querySelectorAll('[data-satz]').forEach((z) => { const k = +z.dataset.satz, alt = o.u.s[k]; o.u.s[k] = { v: satzLesen(z), ok: !!(alt && alt.ok) }; });
+  document.querySelectorAll('[data-satz]').forEach((z) => { const k = +z.dataset.satz, alt = o.u.s[k], v = satzLesen(z); o.u.s[k] = { v, ok: !!(alt && alt.ok) }; if (alt && alt.klar && String(alt.v) === String(v)) o.u.s[k].klar = 1; });
 }
 app.addEventListener('input', (ev) => {
   const t = ev.target, [a, w, id] = weg();
@@ -510,6 +624,7 @@ app.addEventListener('input', (ev) => {
     const o = ueObjekt(), z = t.closest('[data-satz]'), k = +z.dataset.satz; alleSaetzeLesen(o);
     if (t.dataset.f === '0' || (o.v.art === 'super' && t.dataset.f === '2')) if (o.v.art !== 'ohne' && o.v.art !== 'mcgill') // Gewicht an offene Sätze darunter weitergeben
       document.querySelectorAll('[data-satz]').forEach((q) => { const n = +q.dataset.satz; if (n > k && !o.u.s[n].ok) { q.querySelector('[data-f="' + t.dataset.f + '"]').value = t.value; o.u.s[n].v = satzLesen(q); } });
+    const au = document.getElementById('auf'); if (au) { const tx = aufwaermen(o.v, zahl(o.u.s[0].v[0])); au.innerHTML = tx; au.hidden = !tx; }
     speichern();
   } else if (t.dataset.aus != null) {
     const n = +t.dataset.aus;
@@ -520,6 +635,7 @@ app.addEventListener('input', (ev) => {
 });
 app.addEventListener('change', (ev) => {
   if (ev.target.id === 'thema') { S.opt.th = ev.target.value; speichern(); thema(); }
+  if (ev.target.id === 'ton') { S.opt.ton = ev.target.checked ? 1 : 0; speichern(); tonBereit(); piep(1); }
   if (ev.target.id === 'datei' && ev.target.files[0]) einlesen(ev.target.files[0]);
 });
 app.addEventListener('click', (ev) => {
@@ -527,28 +643,53 @@ app.addEventListener('click', (ev) => {
   if (a === 'satz') {
     const o = ueObjekt(), z = t.closest('[data-satz]'), k = +z.dataset.satz; alleSaetzeLesen(o); const s = o.u.s[k];
     if (!s.ok) {
+      frage = null;
       const ziel = o.v.art === 'ohne' ? [0] : o.v.art === 'super' ? [1, 3] : [1], leer = ziel.find((n) => !s.v[n]);
       if (leer != null) { z.querySelector('[data-f="' + leer + '"]').focus(); melde('Erst eintragen, wie viel du geschafft hast.'); speichern(); return; }
-    }
+      if (!s.klar && (o.v.art === 'kraft' || o.v.art === 'super')) {
+        const h = verlauf(o.v.name, o.w, o.e.tag), l = h[h.length - 1], davor = o.u.s.slice(0, k).reverse().find((q) => q.ok);
+        for (let n = 0; n < s.v.length; n++) {
+          const bez = n % 2 ? null : zahl(davor ? davor.v[n] : l && l.s[0].v[n]), q = zweifel(o.v, n, s.v[n], bez);
+          if (q) { frage = Object.assign(q, { k: weg().slice(1).join('|'), satz: k, f: n }); speichern(); if (document.activeElement) document.activeElement.blur(); zeichnen(true); return; }
+        }
+      }
+    } else delete s.klar;
     s.ok = !s.ok; o.u.z = { lo: o.v.lo, hi: o.v.hi, n: o.v.n };
     if (s.ok) o.x.d = o.x.t ? o.x.d : (o.x.t = 1, tagFuer(o.w, o.e.tag));
     speichern();
     if (document.activeElement) document.activeElement.blur();
     if (s.ok && o.v.p1 && o.w === wocheVon(heuteUTC())) pauseSetzen({ e: Date.now() + o.v.p1 * 1000, f: o.v.p1 - o.v.p0 });
     zeichnen(true);
+  } else if (a === 'fneu' || a === 'fja' || a === 'fnein') {
+    const f = frage; frage = null; if (!f) return; const o = ueObjekt(); alleSaetzeLesen(o); const q = o.u.s[f.satz];
+    if (a === 'fneu') { const falsch = q.v[f.f]; o.u.s.forEach((y, n) => { if (n >= f.satz && !y.ok && y.v[f.f] === falsch) y.v[f.f] = f.neu; }); }
+    if (a === 'fja') q.klar = 1;
+    speichern(); zeichnen(true);
+    const z = document.querySelector('[data-satz="' + f.satz + '"]');
+    if (a === 'fnein') { const e = z.querySelector('[data-f="' + f.f + '"]'); e.focus(); e.select(); } else z.querySelector('.haken').click();
   } else if (a === 'mehrsatz') { const o = ueObjekt(); alleSaetzeLesen(o); const l = o.u.s[o.u.s.length - 1]; const n = l.v.slice(); if (o.v.art === 'kraft' && o.v.rir) n[1] = ''; if (o.v.art === 'super') n[1] = n[3] = ''; if (o.v.art === 'ohne' && o.v.rir) n[0] = ''; o.u.s.push({ v: n, ok: false }); speichern(); zeichnen(true); }
   else if (a === 'wenigersatz') { const o = ueObjekt(); alleSaetzeLesen(o); if (o.u.s.length > o.v.n && !o.u.s[o.u.s.length - 1].ok) o.u.s.pop(); speichern(); zeichnen(true); }
   else if (a === 'ausok') { const o = ueObjekt(), s = o.u.s[0] || (o.u.s[0] = { v: ['', '', ''], ok: false }); s.ok = !s.ok; if (s.ok && !o.x.t) { o.x.t = 1; o.x.d = tagFuer(o.w, o.e.tag); } speichern(); zeichnen(true); }
+  else if (a === 'ustart') { const p = phasen(einheit(+w, id)); tonBereit(); U = { k: w + '|' + id, i: 0, e: Date.now() + p[0].s * 1000, halt: null }; uhrMerken(); zeichnen(); }
+  else if (a === 'uhalt') { tonBereit(); if (U.halt == null) U.halt = Math.max(0, U.e - Date.now()); else { U.e = Date.now() + U.halt; U.halt = null; } uhrMerken(); zeichnen(true); }
+  else if (a === 'uvor') { const p = phasen(einheit(+w, id)); tonBereit(); U.i++; if (U.i < p.length) { U.e = Date.now() + p[U.i].s * 1000; if (U.halt != null) U.halt = p[U.i].s * 1000; } uhrMerken(); zeichnen(true); }
+  else if (a === 'uweg') { if (confirm('Uhr beenden? Der Stand geht verloren.')) { U = null; uhrMerken(); geh('e/' + w + '/' + id); } }
+  else if (a === 'uende') { U = null; uhrMerken(); }
   else if (a === 'pauseaus') pauseSetzen(null);
   else if (a === 'fertig') {
+    if (U && U.k === w + '|' + id) { U = null; uhrMerken(); }
     const x = anlegen(+w, id); x.ok = !x.ok; if (x.ok && !x.t) { x.t = 1; x.d = tagFuer(+w, einheit(+w, id).tag); } speichern();
-    if (x.ok) { pauseSetzen(null); melde('Eingetragen.'); sichernErinnern(); geh(rueck); } else zeichnen(true);
+    if (x.ok) { pauseSetzen(null); sichernErinnern(); if (einheit(+w, id).art === 'kraft' && angefangen(+w, id)) geh('a/' + w + '/' + id); else { melde('Eingetragen.'); geh(rueck); } } else zeichnen(true);
   } else if (a === 'wzur' || a === 'wvor') { planW += a === 'wvor' ? 1 : -1; zeichnen(true); }
   else if (a === 'wjetzt') { planW = null; zeichnen(true); }
   else if (a === 'zublock') { planW = +t.dataset.w; zeichnen(true); scrollTo(0, 0); }
   else if (a === 'messen') {
     const x = { d: document.getElementById('md').value }; MF.forEach(([k]) => { const v = document.getElementById('m' + k).value.trim(); if (v) x[k] = v; });
     if (!x.d || Object.keys(x).length < 2) { melde('Bitte mindestens einen Wert eintragen.'); return; }
+    const g = zahl(x.g), lg = gewichte().filter((m) => iso(m.t) !== x.d).pop();
+    if (x.g && (g == null || g < 30 || g > 300 || (lg && Math.abs(g - lg.g) > lg.g * .08)) && messFrage !== x.g) {
+      messFrage = x.g; const el = document.getElementById('mf'); el.textContent = x.g + ' kg – stimmt das?' + (lg ? ' Zuletzt waren es ' + kg(lg.g) + ' kg.' : ''); el.hidden = false; t.textContent = 'Stimmt so, eintragen'; return;
+    }
     const alt = S.mess.find((m) => m.d === x.d); if (alt) Object.assign(alt, x); else S.mess.push(x); speichern(); zeichnen(true); melde('Messung eingetragen.');
   } else if (a === 'messweg') { if (confirm('Diese Messung löschen?')) { S.mess = S.mess.filter((m) => m.d !== t.dataset.d); speichern(); zeichnen(true); } }
   else if (a === 'sichern') sichern();
