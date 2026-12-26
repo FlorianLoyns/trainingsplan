@@ -78,6 +78,7 @@ textarea.feld.lang{height:auto;min-height:76px;padding:10px 12px;resize:vertical
 .zeile .haken{flex:none}
 .feldzeile{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .feldzeile label,.fl{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600;color:var(--ink)}
+.satzknopf{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.satzknopf .leise{align-self:auto}
 .leise{border:0;background:none;color:var(--teal-ink);font-size:15px;font-weight:700;min-height:44px;padding:0 6px;align-self:flex-start}
 .fuss{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--border);padding:8px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .fuss>div{max-width:528px;margin:0 auto;display:flex;flex-direction:column;gap:8px}
@@ -228,8 +229,8 @@ function verlauf(name, vorW, vorTag) {
 const summe = (e) => e.s.reduce((a, s) => a + (zahl(s.v[1]) || 0), 0);
 const hoechst = (e) => { const g = e.s.map((s) => zahl(s.v[0])).filter((n) => n != null); return g.length ? Math.max(...g) : null; };
 /* Vorschlag nach den Regeln aus dem Skript: alle Sätze oben → steigern, ein Satz unter dem Bereich → 5–10 % weniger, sonst bleiben */
-function rat(v, h) {
-  const l = h[h.length - 1]; if (!l || !v.regel) return null;
+function rat(v, alleH) {
+  const h = alleH.map((e) => Object.assign({}, e, { s: e.s.slice(0, e.z.n || e.s.length) })), l = h[h.length - 1]; if (!l || !v.regel) return null;
   if (TESTW.includes(l.w)) return null;
   const g = hoechst(l); if (g == null) return null;
   const gleich = l.z.lo === v.lo && l.z.hi === v.hi;
@@ -384,7 +385,7 @@ function vUebung(w, id, i) {
       });
       h += '</div>';
     }
-    h += '<button class="leise" data-a="mehrsatz">+ Satz' + (v.max > v.n && n < v.max ? ' (bis ' + v.max + ' geplant)' : '') + '</button></section>';
+    h += '<div class="satzknopf"><button class="btn zwei eng" data-a="mehrsatz">+ Noch ein Satz</button>' + (n > v.n && !(x && x.s[n - 1] && x.s[n - 1].ok) ? '<button class="leise" data-a="wenigersatz">Letzten entfernen</button>' : '') + '</div>' + (v.max > v.n ? '<p class="mini">Geplant sind ' + v.n + '–' + v.max + ' Sätze.</p>' : n > v.n && v.regel ? '<p class="mini">Für das Steigern zählen nur die ' + v.n + ' geplanten Sätze.</p>' : '') + '</section>';
     if (v.regel) h += '<p class="mini">Ein Satz endet bei ' + v.hi + ' Wiederholungen oder wenn nur noch ' + v.rir + ' übrig wären. RIR heißt Wiederholungen in Reserve.</p>';
   }
   const letzte = i === e.ue.length - 1;
@@ -536,6 +537,7 @@ app.addEventListener('click', (ev) => {
     if (s.ok && o.v.p1 && o.w === wocheVon(heuteUTC())) pauseSetzen({ e: Date.now() + o.v.p1 * 1000, f: o.v.p1 - o.v.p0 });
     zeichnen(true);
   } else if (a === 'mehrsatz') { const o = ueObjekt(); alleSaetzeLesen(o); const l = o.u.s[o.u.s.length - 1]; const n = l.v.slice(); if (o.v.art === 'kraft' && o.v.rir) n[1] = ''; if (o.v.art === 'super') n[1] = n[3] = ''; if (o.v.art === 'ohne' && o.v.rir) n[0] = ''; o.u.s.push({ v: n, ok: false }); speichern(); zeichnen(true); }
+  else if (a === 'wenigersatz') { const o = ueObjekt(); alleSaetzeLesen(o); if (o.u.s.length > o.v.n && !o.u.s[o.u.s.length - 1].ok) o.u.s.pop(); speichern(); zeichnen(true); }
   else if (a === 'ausok') { const o = ueObjekt(), s = o.u.s[0] || (o.u.s[0] = { v: ['', '', ''], ok: false }); s.ok = !s.ok; if (s.ok && !o.x.t) { o.x.t = 1; o.x.d = tagFuer(o.w, o.e.tag); } speichern(); zeichnen(true); }
   else if (a === 'pauseaus') pauseSetzen(null);
   else if (a === 'fertig') {
