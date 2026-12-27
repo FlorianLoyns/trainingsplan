@@ -325,14 +325,15 @@ function wochenHinweis(w) {
 function einheitZeile(w, e, mitTag) {
   const f = fertig(w, e.id);
   const r = f ? okz : angefangen(w, e.id) ? '<span class="marke">begonnen</span>' : svg(I.vor, 18);
-  return '<a class="zeile" href="#e/' + w + '/' + e.id + '"><span>' + (mitTag ? '<small>' + TAGN[e.tag] + ', ' + kurz(tagIn(w, e.tag)) + '</small>' : '') + esc(e.name) + (mitTag ? '' : '<small>' + esc(e.unter) + '</small>') + '</span><span class="rechts">' + r + '</span></a>';
+  return '<a class="zeile" href="#e/' + w + '/' + e.id + '"><span>' + (mitTag ? '<small>' + TAGN[e.tag] + (mitTag === 2 ? ', ' + kurz(tagIn(w, e.tag)) : '') + '</small>' : '') + esc(e.name) + (mitTag ? '' : '<small>' + esc(e.unter) + '</small>') + '</span><span class="rechts">' + r + '</span></a>';
 }
 function vHeute() {
   const t = heuteUTC(), w = wocheVon(t), d = (new Date(t).getUTCDay() + 6) % 7, b = blockVon(w);
   let h = '';
   if (!b) h = kopf(lang(t), 'Trainingsplan') + '<section class="karte"><p>' + (w < 1 ? 'Der Plan beginnt am 21.12.2026.' : 'Der Plan ist am 16.12.2029 zu Ende gegangen. Deine Einträge stehen unter „Verlauf“.') + '</p></section>';
   else {
-    const alle = einheiten(w), heute = alle.filter((e) => e.tag === d), haupt = heute.find((e) => e.art === 'kraft') || heute.find((e) => e.art === 'ausdauer') || heute[0];
+    const alle = einheiten(w), heute = alle.filter((e) => e.tag === d), vorgezogen = (e) => fertig(w, e.id) && eintrag(w, e.id).d !== iso(t),
+      haupt = heute.find((e) => e.art === 'kraft' && !vorgezogen(e)) || heute.find((e) => e.art === 'ausdauer' && !vorgezogen(e)) || heute.find((e) => !vorgezogen(e));
     h = kopf(lang(t), 'Block ' + b.n + ' · ' + esc(b.titel), 'Woche ' + (w - b.w0 + 1) + ' von ' + (b.w1 - b.w0 + 1) + ' · bis ' + mitJahr(tagIn(b.w1, 6))) + wochenHinweis(w);
     if (haupt) {
       const f = fertig(w, haupt.id);
@@ -346,13 +347,14 @@ function vHeute() {
       if (haupt.art === 'kraft') h += '<section class="karte liste" aria-label="Übungen">' + ueListe(w, haupt) + '</section>';
       const rest = heute.filter((e) => e !== haupt);
       if (rest.length) h += '<h2 class="h3">Außerdem heute</h2><section class="karte liste">' + rest.map((e) => einheitZeile(w, e)).join('') + '</section>';
-    } else if (alle.length) {
-      const n = alle.find((e) => e.tag > d) || null;
-      h += '<section class="karte"><h2>Heute ist frei</h2><p>' + (n ? 'Als Nächstes: ' + esc(n.name) + ' am ' + TAGN[n.tag] + '.' : 'Am Montag geht es weiter.') + '</p></section>';
+    } else {
+      // Heute steht nichts an: die nächste offene Einheit anbieten, auch schon aus der nächsten Woche
+      const n = alle.filter((e) => e.tag > d).map((e) => [w, e]).concat(einheiten(w + 1).map((e) => [w + 1, e])).find(([k, e]) => e.art !== 'wand' && !fertig(k, e.id));
+      if (n) h += '<section class="karte"><div><p class="lab">Als Nächstes</p><h2>' + esc(n[1].name) + '</h2><p class="klein">geplant für ' + TAGN[n[1].tag] + '</p></div><a class="btn zwei" href="#e/' + n[0] + '/' + n[1].id + '">Heute schon machen</a></section>';
     }
     if (montag(t) && !S.mess.some((m) => m.d === iso(t) && m.g)) h += '<section class="karte liste"><a class="zeile" href="#messen"><span>Heute wiegen<small>nüchtern' + (grosserTag(t) ? ' · dazu Taille, Ruhepuls, Blutdruck' : '') + '</small></span><span class="rechts">' + svg(I.vor, 18) + '</span></a></section>';
     if (checkOffen()) h += '<section class="karte liste"><a class="zeile" href="#messen"><span>Kraft-Check<small>Beinpresse, Brustpresse, Latzug: Gewicht für 10 Wiederholungen</small></span><span class="rechts">' + svg(I.vor, 18) + '</span></a></section>';
-    if (alle.length) h += '<h2 class="h3">Diese Woche</h2><section class="karte liste">' + alle.map((e) => einheitZeile(w, e, true)).join('') + '</section>';
+    if (alle.length) h += '<h2 class="h3">Diese Woche</h2><section class="karte liste">' + alle.map((e) => einheitZeile(w, e, 1)).join('') + '</section>';
   }
   return '<div class="wrap">' + h + '</div>' + tabs('heute');
 }
@@ -467,7 +469,7 @@ function vPlan() {
   const jetzt = Math.min(156, Math.max(1, wocheVon(heuteUTC()))); if (planW == null) planW = jetzt;
   const w = planW, b = blockVon(w), alle = einheiten(w);
   let h = kopf('', 'Plan', '12 Blöcke bis 16.12.2029') + '<section class="karte"><div class="wahl"><button class="ib" data-a="wzur" aria-label="Woche davor"' + (w <= 1 ? ' disabled' : '') + '>' + svg(I.zur) + '</button><p><b>Woche ' + w + (w === jetzt ? ' · diese Woche' : '') + '</b><br><span class="mini">' + kurz(tagIn(w, 0)) + ' – ' + mitJahr(tagIn(w, 6)) + ' · Block ' + b.n + '</span></p><button class="ib" data-a="wvor" aria-label="Woche danach"' + (w >= 156 ? ' disabled' : '') + '>' + svg(I.vor) + '</button></div>' + (w !== jetzt ? '<button class="btn zwei eng" data-a="wjetzt" style="align-self:center">Zu dieser Woche</button>' : '') + '</section>' + wochenHinweis(w);
-  if (alle.length) h += '<section class="karte liste">' + alle.map((e) => einheitZeile(w, e, true)).join('') + '</section>';
+  if (alle.length) h += '<section class="karte liste">' + alle.map((e) => einheitZeile(w, e, 2)).join('') + '</section>';
   h += '<h2 class="h3">Alle Blöcke</h2><section class="karte liste">' + PLAN.map((p) => '<details><summary><span>Block ' + p.n + ' · ' + esc(p.titel) + '<small>' + mitJahr(tagIn(p.w0, 0)) + ' – ' + mitJahr(tagIn(p.w1, 6)) + '</small></span>' + (p === blockVon(jetzt) ? '<span class="marke" style="margin-left:auto">jetzt</span>' : '') + svg(I.ab, 20) + '</summary><div class="innen"><p>' + esc(p.regel) + '</p>' + p.kraft.map((k) => '<div><h3>' + TAGN[k.tag] + ': ' + esc(k.name) + '</h3><ul>' + k.ue.map((u) => '<li>' + esc(u[0]) + ' <span class="mini">' + esc(u[1].split(' · ')[0]) + '</span></li>').join('') + '</ul></div>').join('') + '<button class="btn zwei eng" data-a="zublock" data-w="' + p.w0 + '" style="align-self:flex-start">Zur ersten Woche</button></div></details>').join('') + '</section>';
   h += '<h2 class="h3">Regeln</h2><section class="karte liste">' + REGELN.map(([t, l]) => '<details><summary><span>' + t + '</span>' + svg(I.ab, 20) + '</summary><div class="innen"><ul>' + l.map((z) => '<li>' + z + '</li>').join('') + '</ul></div></details>').join('') + '</section>';
   h += '<h2 class="h3">Warum so?</h2><section class="karte liste">' + WARUM.map(([t, x, q]) => '<details><summary><span>' + t + '</span>' + svg(I.ab, 20) + '</summary><div class="innen"><p>' + x + '</p><p class="mini">' + q.map(([n, d]) => '<a href="https://doi.org/' + d + '" target="_blank" rel="noopener">' + n + '</a>').join(' · ') + '</p></div></details>').join('') + '</section>';
@@ -688,7 +690,7 @@ app.addEventListener('click', (ev) => {
     if (s.ok) o.x.d = o.x.t ? o.x.d : (o.x.t = 1, tagFuer(o.w, o.e.tag));
     speichern();
     if (document.activeElement) document.activeElement.blur();
-    if (s.ok && o.v.p1 && o.w === wocheVon(heuteUTC())) pauseSetzen({ e: Date.now() + o.v.p1 * 1000, f: o.v.p1 - o.v.p0 });
+    if (s.ok && o.v.p1 && jetztDran(o.w)) pauseSetzen({ e: Date.now() + o.v.p1 * 1000, f: o.v.p1 - o.v.p0 });
     zeichnen(true);
   } else if (a === 'fneu' || a === 'fja' || a === 'fnein') {
     const f = frage; frage = null; if (!f) return; const o = ueObjekt(); alleSaetzeLesen(o); const q = o.u.s[f.satz];
@@ -725,8 +727,9 @@ app.addEventListener('click', (ev) => {
   } else if (a === 'messweg') { const alt = S.mess; S.mess = alt.filter((m) => m.d !== t.dataset.d); speichern(); zeichnen(true); melde('Messung gelöscht', () => { S.mess = alt; speichern(); zeichnen(true); }); }
   else if (a === 'sichern') sichern();
 });
-/* Nachgetragene Wochen bekommen den Plantag, die laufende Woche das heutige Datum */
-function tagFuer(w, tag) { const h = heuteUTC(); return iso(wocheVon(h) === w ? h : tagIn(w, tag)); }
+/* Laufende und vorgezogene nächste Woche bekommen das heutige Datum, nachgetragene Wochen den Plantag */
+const jetztDran = (w) => { const n = w - wocheVon(heuteUTC()); return n === 0 || n === 1; };
+function tagFuer(w, tag) { return iso(jetztDran(w) ? heuteUTC() : tagIn(w, tag)); }
 function sichernErinnern() {
   const n = Object.values(S.log).filter((x) => x.ok).length, alt = S.sicher ? (heuteUTC() - Date.parse(S.sicher)) / TAG : 999;
   if (n >= 5 && alt >= 30) setTimeout(() => melde('Zeit für eine Sicherung: Knopf oben rechts.'), 3700);
